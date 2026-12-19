@@ -31,7 +31,6 @@ import {
 import { jsonLinesErrorRecord } from "./jsonLines.js";
 import { formatTokenWindow } from "./tokenWindow.js";
 
-/** Suggested commands that follow a document. */
 export interface CallToAction {
   readonly description: string;
   readonly commands: readonly {
@@ -45,10 +44,8 @@ export interface CliFailure {
   readonly message: string;
 }
 
-/** How the caller asked for a dispatcher-written document. */
 export interface EnvelopePresentation {
   readonly format: Exclude<CliOutputFormat, "csv" | "tsv">;
-  /** A terminal without an explicit format: plain text for a person. */
   readonly human: boolean;
   readonly fullOutput: boolean;
   readonly tokenCount: boolean;
@@ -56,7 +53,6 @@ export interface EnvelopePresentation {
   readonly tokenOffset: number | undefined;
 }
 
-/** A failure stays a document when the caller requests a delimited table. */
 export const cliFailurePresentation = (
   controls: ParsedCliOutputArguments,
   human: boolean,
@@ -70,11 +66,9 @@ export const cliFailurePresentation = (
   tokenOffset: controls.tokenOffset,
 });
 
-/** `Error: message`, or `Error (CODE): message` for codes other than lookup failures. */
 const humanError = ({ code, message }: CliFailure): string =>
   `${code === "UNKNOWN" || code === "COMMAND_NOT_FOUND" ? "Error" : `Error (${code})`}: ${message}`;
 
-/** A blank line, the description, then each command with its aligned comment. */
 export const formatCliCallToAction = ({
   description,
   commands,
@@ -90,16 +84,9 @@ export const formatCliCallToAction = ({
   ].join("\n");
 };
 
-/** One line of output: a trailing newline unless the text already ends with one. */
 const line = (text: string): string =>
   text.endsWith("\n") ? text : `${text}\n`;
 
-/**
- * Render a failure the dispatcher reports itself, such as an unknown command.
- * A person on a terminal reads the error and the suggested commands as text;
- * otherwise the error and its suggestions form one document, or the
- * `--full-output` envelope, in the chosen format and token window.
- */
 export const renderFailure = (
   failure: CliFailure,
   {
@@ -108,29 +95,23 @@ export const renderFailure = (
   }: { readonly command: string; readonly duration: string },
   cta: CallToAction | undefined,
   presentation: EnvelopePresentation,
+  stdoutIsTerminal: boolean,
 ): string => {
   const { format } = presentation;
   const encode = (value: unknown): string =>
-    renderCliDocument(value, format, process.stdout.isTTY === true).replace(
-      /\n$/u,
-      "",
-    );
+    renderCliDocument(value, format, stdoutIsTerminal).replace(/\n$/u, "");
   const meta = { command, ...(cta === undefined ? {} : { cta }), duration };
+  const envelope = (error: CliFailure | string, nextOffset?: number) => ({
+    ok: false,
+    error,
+    meta: nextOffset === undefined ? meta : { ...meta, nextOffset },
+  });
   const bare = cta === undefined ? failure : { ...failure, cta };
+  const document = presentation.fullOutput ? envelope(failure) : bare;
   if (format === "jsonl")
-    return renderCliDocument(
-      jsonLinesErrorRecord(
-        presentation.fullOutput ? { ok: false, error: failure, meta } : bare,
-      ),
-      "jsonl",
-      false,
-    );
-  if (presentation.tokenCount) {
-    const document = presentation.fullOutput
-      ? { ok: false, error: failure, meta }
-      : bare;
+    return renderCliDocument(jsonLinesErrorRecord(document), "jsonl", false);
+  if (presentation.tokenCount)
     return line(String(estimateTokenCount(line(encode(document)))));
-  }
   if (
     presentation.human &&
     !presentation.fullOutput &&
@@ -145,18 +126,7 @@ export const renderFailure = (
     const window = formatTokenWindow(encode(failure), presentation);
     return line(
       encode(
-        window.truncated
-          ? {
-              ok: false,
-              error: window.text,
-              meta: {
-                ...meta,
-                ...(window.nextOffset === undefined
-                  ? {}
-                  : { nextOffset: window.nextOffset }),
-              },
-            }
-          : { ok: false, error: failure, meta },
+        window.truncated ? envelope(window.text, window.nextOffset) : document,
       ),
     );
   }

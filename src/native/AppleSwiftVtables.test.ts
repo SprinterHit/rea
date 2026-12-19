@@ -19,6 +19,15 @@ import type {
   SwiftDispatchReaders,
 } from "./AppleSwiftDispatchFacets.js";
 import { issue } from "../domain/apple/appleDispatchDecodeFacts.js";
+import type { DispatchFacet } from "../domain/apple/appleDispatchDecodeFacts.js";
+
+const emptyFacet = (facet: DispatchFacet) => ({
+  facet,
+  examined: 0,
+  decoded: 0,
+  exhaustive: true,
+  issues: [],
+});
 
 it("propagates unexpected conformance reader failures", () => {
   const failure = new Error("conformance reader invariant failed");
@@ -83,8 +92,6 @@ it.each([
     const base = 0x100000000n;
     const descriptor = 0x300;
     const slotCount = 20_001;
-    // Both controls have room for every serialized slot; only the class's
-    // declared metadata extent differs.
     const bytes = Buffer.alloc(descriptor + 52 + slotCount * 8);
     const u32 = (at: number, value: number) => bytes.writeUInt32LE(value, at);
     u32(0, 0xfeedfacf);
@@ -227,11 +234,11 @@ it("preserves a required conformance pointer's unknown reason", () => {
 it("counts examined slots and reports an unresolved async slot", () => {
   const result = objcSwiftMetadataSchema.parse({ db_save_result: null });
   const values = new Map<bigint, number>([
-    [0x200n, 0x80000010], // class descriptor with a vtable
-    [0x22cn, 0], // table offset
-    [0x230n, 2], // slot count
-    [0x21cn, 2], // descriptor positive words
-    [0x234n, 0x40], // async method flag
+    [0x200n, 0x80000010],
+    [0x22cn, 0],
+    [0x230n, 2],
+    [0x21cn, 2],
+    [0x234n, 0x40],
   ]);
   const vtables = createSwiftClassVtableDecoder({
     result,
@@ -279,6 +286,7 @@ it("counts examined slots and reports an unresolved async slot", () => {
     truncated: false,
     objcListScanTruncated: false,
     objcClassListScanTruncated: false,
+    classList: { examined: 0, unread: 0, unresolved: 0, truncated: false },
     fixups: {
       kind: "none",
       formats: [],
@@ -292,20 +300,8 @@ it("counts examined slots and reports an unresolved async slot", () => {
       unreadRebaseBytes: 0,
       hasUnresolvedLegacyBytes: () => false,
     },
-    declarations: {
-      facet: "swift_declarations",
-      examined: 0,
-      decoded: 0,
-      exhaustive: true,
-      issues: [],
-    },
-    swift: {
-      facet: "swift_conformances_static_witness_slots",
-      examined: 0,
-      decoded: 0,
-      exhaustive: true,
-      issues: [],
-    },
+    declarations: emptyFacet("swift_declarations"),
+    swift: emptyFacet("swift_conformances_static_witness_slots"),
     vtables: facts,
   });
 
@@ -328,11 +324,11 @@ const witnessFixture = (
 ) => {
   const values = new Map<bigint, number>([
     [0x20cn, flags],
-    [0x500n, 3], // protocol descriptor kind
-    [0x800n, 0], // module context
-    [0x50cn, 0], // signature count
-    [0x510n, 1], // witness requirement count
-    [0x2b0n, 16], // nominal type descriptor kind
+    [0x500n, 3],
+    [0x800n, 0],
+    [0x50cn, 0],
+    [0x510n, 1],
+    [0x2b0n, 16],
   ]);
   if (witnessRequirement !== undefined) values.set(0x518n, witnessRequirement);
   const targets = new Map<bigint, bigint>([
@@ -526,6 +522,7 @@ describe("Swift vtable coverage facts: unsupported pointer fixup coverage", () =
       truncated: false,
       objcListScanTruncated: false,
       objcClassListScanTruncated: false,
+      classList: { examined: 0, unread: 0, unresolved: 0, truncated: false },
       fixups: {
         kind: "chained",
         formats: ["format-99"],
@@ -549,27 +546,9 @@ describe("Swift vtable coverage facts: unsupported pointer fixup coverage", () =
         unreadRebaseBytes: 0,
         hasUnresolvedLegacyBytes: () => false,
       },
-      declarations: {
-        facet: "swift_declarations",
-        examined: 0,
-        decoded: 0,
-        exhaustive: true,
-        issues: [],
-      },
-      swift: {
-        facet: "swift_conformances_static_witness_slots",
-        examined: 0,
-        decoded: 0,
-        exhaustive: true,
-        issues: [],
-      },
-      vtables: {
-        facet: "swift_class_vtable_descriptors",
-        examined: 0,
-        decoded: 0,
-        exhaustive: true,
-        issues: [],
-      },
+      declarations: emptyFacet("swift_declarations"),
+      swift: emptyFacet("swift_conformances_static_witness_slots"),
+      vtables: emptyFacet("swift_class_vtable_descriptors"),
     });
 
     expect(
